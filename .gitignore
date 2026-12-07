@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.DS_Store
+.env
+.env.local
+.data/
+.build/
+.env.*
+!.env.example
+artifacts/
+*.jks
+*.keystore
+*.p12
+*.mobileprovision

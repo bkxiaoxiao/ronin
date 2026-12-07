@@ -1,0 +1,169 @@
+{
+  "name": "projects/17879823362583752486",
+  "projectId": "17879823362583752486",
+  "title": "RONIN / 自重训练竞技场",
+  "visibility": "PRIVATE",
+  "createTime": "2026-12-07T06:54:49.488533Z",
+  "updateTime": "2026-12-07T06:56:52.311981Z",
+  "projectType": "PROJECT_DESIGN",
+  "origin": "MCP",
+  "deviceType": "MOBILE",
+  "designTheme": {
+    "bodyFont": "NOTO_SANS",
+    "bodyFontFamily": "Noto Sans",
+    "colorMode": "DARK",
+    "colorVariant": "FIDELITY",
+    "customColor": "#ed4a34",
+    "designMd": "---\nname: RONIN\ncolors:\n  surface: '#131312'\n  surface-dim: '#131312'\n  surface-bright: '#3a3938'\n  surface-container-lowest: '#0e0e0d'\n  surface-container-low: '#1c1c1a'\n  surface-container: '#20201e'\n  surface-container-high: '#2a2a29'\n  surface-container-highest: '#353533'\n  on-surface: '#e5e2e0'\n  on-surface-variant: '#e3beb8'\n  inverse-surface: '#e5e2e0'\n  inverse-on-surface: '#31302f'\n  outline: '#aa8983'\n  outline-variant: '#5b403c'\n  surface-tint: '#ffb4a7'\n  primary: '#ffb4a7'\n  on-primary: '#670400'\n  primary-container: '#fe563f'\n  on-primary-container: '#5b0300'\n  inverse-primary: '#b72212'\n  secondary: '#e0c382'\n  on-secondary: '#3e2e00'\n  secondary-container: '#58440f'\n  on-secondary-container: '#ceb273'\n  tertiary: '#cbc6b9'\n  on-tertiary: '#323127'\n  tertiary-container: '#949185'\n  on-tertiary-container: '#2b2a21'\n  error: '#ffb4ab'\n  on-error: '#690005'\n  error-container: '#93000a'\n  on-error-container: '#ffdad6'\n  primary-fixed: '#ffdad4'\n  primary-fixed-dim: '#ffb4a7'\n  on-primary-fixed: '#400100'\n  on-primary-fixed-variant: '#920800'\n  secondary-fixed: '#fedf9c'\n  secondary-fixed-dim: '#e0c382'\n  on-secondary-fixed: '#251a00'\n  on-secondary-fixed-variant: '#58440f'\n  tertiary-fixed: '#e7e2d4'\n  tertiary-fixed-dim: '#cbc6b9'\n  on-tertiary-fixed: '#1d1c13'\n  on-tertiary-fixed-variant: '#49473d'\n  background: '#131312'\n  on-background: '#e5e2e0'\n  surface-variant: '#353533'\ntypography:\n  display-lg:\n    fontFamily: Barlow Condensed\n    fontSize: 48px\n    fontWeight: '700'\n    lineHeight: 52px\n    letterSpacing: -0.02em\n  display-md:\n    fontFamily: Barlow Condensed\n    fontSize: 36px\n    fontWeight: '700'\n    lineHeight: 40px\n    letterSpacing: -0.01em\n  headline-lg:\n    fontFamily: Barlow Condensed\n    fontSize: 28px\n    fontWeight: '700'\n    lineHeight: 32px\n    letterSpacing: 0.01em\n  headline-md:\n    fontFamily: Barlow Condensed\n    fontSize: 22px\n    fontWeight: '600'\n    lineHeight: 26px\n    letterSpacing: 0.02em\n  headline-sm:\n    fontFamily: Barlow Condensed\n    fontSize: 18px\n    fontWeight: '600'\n    lineHeight: 22px\n    letterSpacing: 0.02em\n  body-lg:\n    fontFamily: Noto Sans\n    fontSize: 16px\n    fontWeight: '400'\n    lineHeight: 24px\n  body-md:\n    fontFamily: Noto Sans\n    fontSize: 14px\n    fontWeight: '400'\n    lineHeight: 20px\n  body-sm:\n    fontFamily: Noto Sans\n    fontSize: 12px\n    fontWeight: '400'\n    lineHeight: 18px\n  label-lg:\n    fontFamily: Noto Sans\n    fontSize: 14px\n    fontWeight: '600'\n    lineHeight: 20px\n    letterSpacing: 0.04em\n  label-md:\n    fontFamily: Noto Sans\n    fontSize: 12px\n    fontWeight: '600'\n    lineHeight: 16px\n    letterSpacing: 0.06em\n  label-sm:\n    fontFamily: Noto Sans\n    fontSize: 10px\n    fontWeight: '600'\n    lineHeight: 14px\n    letterSpacing: 0.08em\nrounded:\n  sm: 0.25rem\n  DEFAULT: 0.5rem\n  md: 0.75rem\n  lg: 1rem\n  xl: 1.5rem\n  full: 9999px\nspacing:\n  gutter: 0.75rem\n  margin: 1rem\n  space-xs: 0.25rem\n  space-sm: 0.5rem\n  space-md: 1rem\n  space-lg: 1.5rem\n  space-xl: 2rem\n---\n\n## Brand & Style\n\nThis design system embodies a disciplined, Japanese martial arts editorial atmosphere tailored for a bodyweight training arena. Designed for dedicated athletes and practitioners who value focus, progression, and physical mastery, the interface evokes quiet intensity, ritualistic discipline, and raw athletic precision.\n\nThe visual language blends **Minimalism** with **High-Contrast Editorial** structure:\n- **Disciplined Restraint:** Deep ink surfaces and generous negative space eliminate distractions during high-effort training sessions.\n- **Editorial Authority:** Condensed, commanding Latin headlines and oversized performance numerals create a stark, poster-like hierarchy.\n- **Tactile Precision:** Fine 1px structural dividers and subtle tonal surface shifts replace heavy drop shadows and excessive floating cards, keeping the experience grounded and focused.\n\n## Colors\n\nThe palette is anchored in a dark-mode-only editorial scheme inspired by sumi ink, aged parchment, and traditional lacquerware:\n\n- **Background & Surfaces:** Dark ink (`#111110`) serves as the primary canvas. Charcoal (`#1D1D1B`) defines elevated panels, bottom navigation bars, and interactive containers.\n- **Primary Accent (Vermilion `#ED4A34`):** Reserved strictly for primary actions, active training states, timer rings, and critical callouts.\n- **Secondary Accent (Brass `#D4B878`):** Used exclusively for XP progression, rank badges, mastery milestones, and earned honors.\n- **Typography & Dividers:** Parchment (`#F0EBDD`) provides high-contrast, warm primary text without harsh pure-white glare. Ash (`#99978F`) handles secondary metadata, inactive labels, and subtle 1px structural dividers (often at 15%–25% opacity).\n- **Strict Exclusions:** Avoid purple hues, neon gradients, and multi-stop glowing effects.\n\n## Typography\n\nThe typographic pairing contrasts sharp, condensed Latin display forms with clean, legible Chinese-compatible sans-serif body text:\n\n- **Condensed Display & Numerals (`Barlow Condensed`):** Used for all section headers, workout titles, and large performance numerals (`display-lg` and `display-md`) such as rep counts, rest timers, and XP totals. Set in uppercase or tight tracking for an authoritative, athletic presence.\n- **Body & UI Labels (`Noto Sans`):** Provides crisp, neutral legibility for both English and Chinese characters across workout instructions, form cues, and navigation labels.\n- **Tabular Numerals:** Enable `tabular-nums` on all timers, rep counters, and leaderboard metrics to prevent layout jitter during live workouts.\n\n## Layout & Spacing\n\nThe layout is built on a **mobile-first 4-column fluid grid** with `1rem` (16px) outer canvas margins and `0.75rem` (12px) column gutters.\n\n- **Vertical Rhythm:** Content flows in structured, full-width horizontal bands separated by fine 1px dividers rather than isolated floating cards. Generous vertical padding (`space-lg` to `space-xl`) separates major training modules.\n- **Bottom Navigation:** A persistent, labelled bottom navigation bar anchors the thumb zone (56px–64px height plus safe-area inset), housing 4–5 core destinations (e.g., Arena, Training, Rank, Profile).\n- **Tablet & Desktop Adaptation:** On viewports wider than 768px, the 4-column layout expands to an 8- or 12-column centered container (max-width 640px for active workout focus, 960px for analytics/rank), preserving the mobile-first editorial column proportions.\n\n## Elevation & Depth\n\nHierarchy is achieved through **tonal layers** and **low-contrast 1px outlines**, avoiding drop shadows and floating card clutter:\n\n- **Tonal Stacking:** The `#111110` ink canvas sits at the base. Interactive panels, workout rows, and the bottom navigation bar step up to `#1D1D1B` charcoal.\n- **Hairline Dividers:** Use 1px solid dividers in Ash (`#99978F` at 18% opacity) to separate list items, stat blocks, and editorial sections.\n- **No Heavy Shadows:** Do not use blurred drop shadows or neon outer glows. Active states are communicated through crisp `#ED4A34` vermilion borders or solid surface fills.\n\n## Shapes\n\nThe shape language uses **gently rounded corners (8px–12px)** to soften the stark, brutalist edge of the dark editorial palette without feeling overly playful:\n\n- **Standard Containers & Buttons:** Use `0.5rem` (8px) to `0.75rem` (12px) border radius for action buttons, workout panels, and input fields.\n- **Badges & Chips:** Use `0.5rem` (8px) for rank tags and filter chips, maintaining a structured, architectural silhouette.\n- **Progress Rings & Avatars:** Circular geometry is reserved exclusively for workout timer rings and user avatars.\n\n## Components\n\n- **Buttons:**\n  - *Primary:* Solid Vermilion (`#ED4A34`) fill with Parchment (`#F0EBDD`) uppercase `label-lg` text, 8px–10px radius, minimum 48px touch height.\n  - *Secondary:* Transparent fill with a 1px Ash (`#99978F` at 30% opacity) border and Parchment text.\n  - *Ghost:* Text-only in Parchment or Vermilion for inline actions.\n- **Bottom Navigation:** Charcoal (`#1D1D1B`) surface with a 1px top divider. Each item pairs a crisp 24px line icon with a `label-sm` text label. Active tab uses Vermilion (`#ED4A34`); inactive tabs use Ash (`#99978F`).\n- **Workout & Stat Lists:** Full-width rows on `#111110` or `#1D1D1B` separated by 1px Ash dividers. Left-aligned exercise titles (`headline-sm` or `body-lg`) paired with right-aligned `Barlow Condensed` performance numerals.\n- **Chips & Rank Badges:** Charcoal (`#1D1D1B`) background with 1px border. XP and rank indicators use Brass (`#D4B878`) text and subtle Brass borders.\n- **Input Fields:** Charcoal (`#1D1D1B`) fill, 8px radius, 1px Ash border that transitions to Vermilion (`#ED4A34`) on focus.\n- **Checkboxes & Radio Buttons:** 20px–24px controls with 1px Ash borders. Checked states fill with Vermilion (`#ED4A34`) and a crisp Parchment checkmark.\n- **Cards:** Avoid excessive floating cards. When grouping distinct modules (e.g., an active daily challenge), use a `#1D1D1B` panel with a 10px–12px radius and a 1px hairline border—never a drop shadow.",
+    "font": "BARLOW_CONDENSED",
+    "headlineFont": "BARLOW_CONDENSED",
+    "headlineFontFamily": "Barlow Condensed",
+    "labelFont": "NOTO_SANS",
+    "labelFontFamily": "Noto Sans",
+    "namedColors": {
+      "background": "#131312",
+      "error": "#ffb4ab",
+      "error_container": "#93000a",
+      "inverse_on_surface": "#31302f",
+      "inverse_primary": "#b72212",
+      "inverse_surface": "#e5e2e0",
+      "on_background": "#e5e2e0",
+      "on_error": "#690005",
+      "on_error_container": "#ffdad6",
+      "on_primary": "#670400",
+      "on_primary_container": "#5b0300",
+      "on_primary_fixed": "#400100",
+      "on_primary_fixed_variant": "#920800",
+      "on_secondary": "#3e2e00",
+      "on_secondary_container": "#ceb273",
+      "on_secondary_fixed": "#251a00",
+      "on_secondary_fixed_variant": "#58440f",
+      "on_surface": "#e5e2e0",
+      "on_surface_variant": "#e3beb8",
+      "on_tertiary": "#323127",
+      "on_tertiary_container": "#2b2a21",
+      "on_tertiary_fixed": "#1d1c13",
+      "on_tertiary_fixed_variant": "#49473d",
+      "outline": "#aa8983",
+      "outline_variant": "#5b403c",
+      "primary": "#ffb4a7",
+      "primary_container": "#fe563f",
+      "primary_fixed": "#ffdad4",
+      "primary_fixed_dim": "#ffb4a7",
+      "secondary": "#e0c382",
+      "secondary_container": "#58440f",
+      "secondary_fixed": "#fedf9c",
+      "secondary_fixed_dim": "#e0c382",
+      "surface": "#131312",
+      "surface_bright": "#3a3938",
+      "surface_container": "#20201e",
+      "surface_container_high": "#2a2a29",
+      "surface_container_highest": "#353533",
+      "surface_container_low": "#1c1c1a",
+      "surface_container_lowest": "#0e0e0d",
+      "surface_dim": "#131312",
+      "surface_tint": "#ffb4a7",
+      "surface_variant": "#353533",
+      "tertiary": "#cbc6b9",
+      "tertiary_container": "#949185",
+      "tertiary_fixed": "#e7e2d4",
+      "tertiary_fixed_dim": "#cbc6b9"
+    },
+    "overrideNeutralColor": "#111110",
+    "overridePrimaryColor": "#ed4a34",
+    "overrideSecondaryColor": "#d4b878",
+    "overrideTertiaryColor": "#f0ebdd",
+    "roundness": "ROUND_EIGHT",
+    "spacing": {
+      "gutter": "0.75rem",
+      "margin": "1rem",
+      "space-lg": "1.5rem",
+      "space-md": "1rem",
+      "space-sm": "0.5rem",
+      "space-xl": "2rem",
+      "space-xs": "0.25rem"
+    },
+    "spacingScale": 2,
+    "typography": {
+      "body-lg": {
+        "fontFamily": "Noto Sans",
+        "fontSize": "16px",
+        "fontWeight": "400",
+        "lineHeight": "24px"
+      },
+      "body-md": {
+        "fontFamily": "Noto Sans",
+        "fontSize": "14px",
+        "fontWeight": "400",
+        "lineHeight": "20px"
+      },
+      "body-sm": {
+        "fontFamily": "Noto Sans",
+        "fontSize": "12px",
+        "fontWeight": "400",
+        "lineHeight": "18px"
+      },
+      "display-lg": {
+        "fontFamily": "Barlow Condensed",
+        "fontSize": "48px",
+        "fontWeight": "700",
+        "letterSpacing": "-0.02em",
+        "lineHeight": "52px"
+      },
+      "display-md": {
+        "fontFamily": "Barlow Condensed",
+        "fontSize": "36px",
+        "fontWeight": "700",
+        "letterSpacing": "-0.01em",
+        "lineHeight": "40px"
+      },
+      "headline-lg": {
+        "fontFamily": "Barlow Condensed",
+        "fontSize": "28px",
+        "fontWeight": "700",
+        "letterSpacing": "0.01em",
+        "lineHeight": "32px"
+      },
+      "headline-md": {
+        "fontFamily": "Barlow Condensed",
+        "fontSize": "22px",
+        "fontWeight": "600",
+        "letterSpacing": "0.02em",
+        "lineHeight": "26px"
+      },
+      "headline-sm": {
+        "fontFamily": "Barlow Condensed",
+        "fontSize": "18px",
+        "fontWeight": "600",
+        "letterSpacing": "0.02em",
+        "lineHeight": "22px"
+      },
+      "label-lg": {
+        "fontFamily": "Noto Sans",
+        "fontSize": "14px",
+        "fontWeight": "600",
+        "letterSpacing": "0.04em",
+        "lineHeight": "20px"
+      },
+      "label-md": {
+        "fontFamily": "Noto Sans",
+        "fontSize": "12px",
+        "fontWeight": "600",
+        "letterSpacing": "0.06em",
+        "lineHeight": "16px"
+      },
+      "label-sm": {
+        "fontFamily": "Noto Sans",
+        "fontSize": "10px",
+        "fontWeight": "600",
+        "letterSpacing": "0.08em",
+        "lineHeight": "14px"
+      }
+    }
+  },
+  "screens": {},
+  "metadata": {
+    "userRole": "OWNER"
+  },
+  "generationStatus": "MCP generation timed out after 50s. list_screens returned no screens. Local interactive UI implemented with project palette; no generated screen HTML available."
+}

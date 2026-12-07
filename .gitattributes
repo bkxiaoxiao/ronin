@@ -1,0 +1,4 @@
+*.bat text eol=crlf
+public/pose/NOTICE -whitespace
+public/pose/vision_wasm*.js -whitespace
+site/public/assets/barlow-LICENSE.txt -whitespace

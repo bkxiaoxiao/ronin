@@ -1,0 +1,13 @@
+.gcloudignore
+.git
+.gitignore
+.env
+.env.*
+.data/
+.build/
+node_modules/
+dist/
+android/
+ios/
+.stitch/
+artifacts/
