@@ -4,7 +4,7 @@ import { Preferences } from '@capacitor/preferences';
 import warrior from '../site/public/assets/warrior.svg';
 import './mobile.css';
 import { cameraTips, createMovementCounter } from './movement.js';
-import { movementGuide, playMovementGuide } from './movement-guide.js';
+import { createSkeletonOverlay } from './skeleton.js';
 
 const native = Capacitor.isNativePlatform();
 const configuredBase = import.meta.env.VITE_API_BASE_URL || '';
@@ -31,6 +31,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
 }[char]));
 const statusLabel = status => ({ open: '待应战', finished: '已结算', expired: '已过期' }[status] || '');
 const button = (label, id, type = 'primary') => `<button class="${type}" id="${id}">${label}</button>`;
+const ROUND_SECONDS = 60;
 const unit = value => value === 'seconds' ? '秒' : '次';
 
 async function api(route, data, override) {
@@ -118,7 +119,7 @@ function training() {
     <h2>选择运动</h2>
     <div class="exercise-list">${config.exercises.map(exercise => `<button class="movement" data-exercise="${exercise.id}">
       <span><strong>${escape(exercise.name)}</strong><small>${exercise.equipment ? '需' + escape(exercise.equipment) : '无需器械'}</small></span>
-      <span>${exercise.unit === 'reps' ? '计次' : '计时'}　↗</span></button>`).join('') || '<p>暂无开放运动</p>'}</div>`);
+      <span>${exercise.unit === 'reps' ? '60 秒挑战' : '计时'}　↗</span></button>`).join('') || '<p>暂无开放运动</p>'}</div>`);
   root.querySelectorAll('[data-exercise]').forEach(element => element.onclick = () => {
     const exercise = config.exercises.find(item => item.id === element.dataset.exercise);
     prepare(exercise);
@@ -126,12 +127,12 @@ function training() {
 }
 function prepare(exercise, mode = 'practice', challenge, target) {
   if (!exercise) return notice('该运动目前不可用');
-  layout(`<section class="panel"><p class="kicker">${mode === 'practice' ? '自由训练' : '好友 PK · 60 秒'}</p>
+  layout(`<section class="panel"><p class="kicker">${mode !== 'practice' ? '好友 PK · 60 秒' : exercise.unit === 'reps' ? '60 秒挑战' : '姿态计时'}</p>
     <h1>${escape(exercise.name)}</h1>
     <p>${exercise.equipment ? '器械要求：' + escape(exercise.equipment) + '。' : ''}${escape(cameraTips[exercise.id] || '')}</p>
     ${target ? `<p>邀请 ${escape(target.name)} 应战</p>` : ''}
     ${challenge ? `<p>对手 ${escape(challenge.host)} · ${challenge.host_score} 次${challenge.host_source === 'manual' ? '（历史手动成绩）' : ''}</p>` : ''}
-    ${mode !== 'practice' ? '<p>检测到起始姿势后开始 60 秒。只统计识别到的完整动作。</p>' : ''}
+    ${exercise.unit === 'reps' ? '<p>识别到起始姿势后开始倒计时，统计 60 秒内的有效次数。</p>' : ''}
     <p>视频只在设备上处理，保存时仅提交成绩和用时。</p>
     ${button('开启摄像头', 'start')}${button('返回', 'back', 'outline')}</section>`);
   bind('start', () => beginCamera({ exercise, mode, challenge, target }));
@@ -147,12 +148,16 @@ async function beginCamera(setup) {
   timer = setInterval(tick, 125);
   try {
     const { openPoseCamera } = await import('./camera.js');
+    if (session !== current) return;
+    const video = document.querySelector('#training-camera');
+    const skeleton = createSkeletonOverlay(document.querySelector('#training-skeleton'), video);
     await openPoseCamera({
-      video: document.querySelector('#training-camera'),
+      video,
       signal: current.abort.signal,
       onFrame(points, now, aspect) {
         if (session !== current) return;
         if (tick()) return;
+        skeleton.draw(points);
         const detected = current.counter.update(points, now, aspect, current.startedAt !== null);
         if (detected.ready && current.startedAt === null) current.startedAt = now;
         current.score = Math.min(1000, detected.score);
@@ -184,36 +189,44 @@ function elapsed() {
 function tick() {
   if (!session) return true;
   const seconds = elapsed();
-  const timed = session.mode !== 'practice';
-  if ((timed && seconds >= 60) || seconds >= 7200) {
-    finish(timed ? 60 : 7200);
+  const timed = session.exercise.unit === 'reps';
+  const limit = timed ? ROUND_SECONDS : 7200;
+  if (seconds >= limit) {
+    finish(limit);
     return true;
   }
-  const displayed = timed ? 60 - seconds : seconds;
-  const clock = document.querySelector('#clock');
-  if (clock) clock.textContent = Math.floor(displayed / 60) + ':' + String(displayed % 60).padStart(2, '0');
+  if (timed) {
+    const remaining = ROUND_SECONDS - seconds;
+    document.querySelector('#clock').textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
+  }
   return false;
 }
 function stopSession() {
   clearInterval(timer);
-  session?.stopGuide?.();
   session?.abort.abort();
   session = null;
 }
 function showSession() {
-  const { exercise, mode } = session;
-  layout(`<section class="panel session"><p class="kicker">${mode === 'practice' ? '自由训练' : '好友 PK'}</p>
-    <h1>${escape(exercise.name)}</h1>
-    <div class="camera-stage"><video id="training-camera" playsinline autoplay muted aria-label="实时摄像头画面"></video></div>
-    <p id="pose-status" role="status">正在准备摄像头和动作识别…</p>
-    ${exercise.unit === 'seconds' ? '' : `<p id="clock">${mode === 'practice' ? '0:00' : '1:00'}</p>`}
-    <div id="score" class="score">0</div>
-    <p>${exercise.unit === 'seconds' ? '有效保持秒数' : '有效次数'} · 摄像头识别</p>
-    ${movementGuide(exercise.id)}
-    ${mode === 'practice' ? button('结束并保存', 'finish', 'outline') : ''}
-    ${button('放弃训练', 'cancel', 'outline')}</section>`);
-  session.stopGuide = playMovementGuide(exercise.id, root);
-  bind('finish', () => finish(Math.max(1, elapsed())));
+  const { exercise } = session;
+  root.innerHTML = `<main class="camera-session" aria-label="${escape(exercise.name)}训练">
+    <video id="training-camera" playsinline autoplay muted aria-label="实时摄像头画面"></video>
+    <canvas id="training-skeleton" aria-hidden="true"></canvas>
+    <div class="camera-actions">
+      ${button('结束并保存', 'finish', 'camera-action')}
+      ${button('放弃训练', 'cancel', 'camera-action')}
+    </div>
+    <div class="camera-status">
+      <p id="pose-status" role="status">正在准备摄像头和动作识别…</p>
+    </div>
+    <div class="camera-score">
+      ${exercise.unit === 'reps' ? '<span id="clock" aria-label="剩余时间">1:00</span>' : ''}
+      <strong id="score">0</strong>
+      <span>${exercise.unit === 'seconds' ? '有效保持秒数' : '有效次数'}</span>
+    </div>
+  </main>`;
+  bind('finish', () => {
+    if (!tick()) finish(Math.max(1, elapsed()));
+  });
   bind('cancel', () => {
     stopSession();
     render();
@@ -236,18 +249,21 @@ function finish(duration) {
   if (!current) return;
   stopSession();
   if (current.exercise.unit === 'seconds') current.score = Math.min(current.score, duration);
-  if (!current.score) {
-    render();
-    return notice('本次没有可保存的成绩');
-  }
-  pending = {
+  const early = current.exercise.unit === 'reps' && duration < ROUND_SECONDS;
+  const round = {
     workout: { id: workoutId(), exerciseId: current.exercise.id, score: current.score, duration, source: 'camera' },
-    mode: current.mode,
+    mode: early ? 'practice' : current.mode,
+    message: early && current.mode !== 'practice' ? '未满 60 秒，成绩仅保存为个人训练。' : '',
     challenge: current.challenge?.code,
     targetId: current.target?.id,
     name: current.exercise.name,
     unit: current.exercise.unit,
   };
+  if (!current.score) {
+    result = { ...round, xp: 0, message: '本轮没有识别到有效成绩。' };
+    return render();
+  }
+  pending = round;
   render();
   action(savePending);
 }
@@ -388,6 +404,7 @@ function profile() {
       <small>${new Date(item.created_at).toLocaleString('zh-CN')}</small></span><strong>${item.score} ${unit(item.unit)}</strong></div>`).join('') || '<p>还没有训练记录。</p>'}</section>`);
 }
 function render() {
+  if (session) return;
   if (!account) return login();
   if (pending) {
     layout(`<section class="panel"><h1>保存训练成绩</h1><p>${escape(pending.name)} · ${pending.workout.score} ${unit(pending.unit)}</p>
