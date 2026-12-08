@@ -25,6 +25,8 @@ let session;
 let result;
 let timer;
 let busy = false;
+let authMode = 'register';
+let emailRetryAt = 0;
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -50,7 +52,7 @@ async function api(route, data, override) {
     status = response.status;
     payload = await response.json();
   }
-  if (status >= 400) throw Object.assign(new Error(payload?.error || '连接失败'), { status });
+  if (status >= 400) throw Object.assign(new Error(payload?.error || '连接失败'), { status, code: payload?.code });
   return payload;
 }
 
@@ -92,24 +94,100 @@ function layout(content) {
 function bind(id, callback) {
   document.getElementById(id)?.addEventListener('click', callback);
 }
+function emailFields({ verify = false, signIn = false } = {}) {
+  return `<label for="email">邮箱</label>
+    <input id="email" name="email" type="email" maxlength="254" required autocomplete="email" autocapitalize="none">
+    <label for="password">密码</label>
+    <input id="password" name="password" type="password" minlength="8" maxlength="256" required autocomplete="${signIn ? 'current-password' : 'new-password'}">
+    ${verify ? `<label for="email-code">邮箱验证码</label><div class="email-code-row">
+      <input id="email-code" name="email-code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" placeholder="6 位数字" maxlength="6">
+      <button type="button" class="outline" id="send-email-code">发送验证码</button></div>` : ''}`;
+}
+
+function bindEmailCode() {
+  bind('send-email-code', () => action(async () => {
+    const email = document.querySelector('#email');
+    if (!email.reportValidity()) return;
+    const remaining = Math.ceil((emailRetryAt - Date.now()) / 1000);
+    if (remaining > 0) throw new Error(`请等待 ${remaining} 秒后重试`);
+    const response = await api('/auth/email-code', { email: email.value });
+    emailRetryAt = Date.now() + response.retryAfter * 1000;
+    notice('验证码已发送，请查看邮箱。');
+  }));
+}
+
+function credentials(form) {
+  const data = new FormData(form);
+  return { email: data.get('email'), password: data.get('password'), code: data.get('email-code') };
+}
+
+async function submitCredentials(operation, showForm = render) {
+  try {
+    return await operation();
+  } catch (error) {
+    if (error.code === 'email_code_required' && !config.email_verification_required) {
+      config.email_verification_required = true;
+      showForm();
+    }
+    throw error;
+  }
+}
+
 function login() {
+  const signIn = authMode === 'login';
   layout(`<section class="arena-banner" style="--art:url('${warrior}')">
-      <p class="kicker">BODYWEIGHT ARENA</p><h1>开始你的修行</h1><p>练习自重动作，与好友同台较量。</p>
+      <p class="kicker">RONIN</p><h1>${signIn ? '登录' : '创建训练档案'}</h1>
     </section><form id="join" class="panel">
-      <label for="name">你的昵称</label><input id="name" minlength="2" maxlength="24" required autocomplete="nickname" placeholder="输入 2–24 个字符">
-      <button class="primary">创建训练档案</button>
-      <small>凭证保存在当前设备。首次使用需要联网。</small>
+      ${signIn ? '' : `<label for="name">用户名</label><input id="name" name="name" minlength="2" maxlength="24" required autocomplete="username" placeholder="输入 2–24 个字符">`}
+      ${emailFields({ verify: !signIn && config.email_verification_required, signIn })}
+      <button class="primary">${signIn ? '登录' : '注册'}</button>
+      <button type="button" id="switch-auth" class="outline">${signIn ? '注册新账号' : '已有账号，去登录'}</button>
     </form>`);
+  bind('switch-auth', () => {
+    if (busy) return;
+    authMode = signIn ? 'register' : 'login';
+    render();
+  });
+  bindEmailCode();
   document.querySelector('#join').onsubmit = event => {
     event.preventDefault();
+    const form = event.currentTarget;
     action(async () => {
-      account = await api('/athletes', { name: document.querySelector('#name').value });
+      const body = { ...credentials(form), name: new FormData(form).get('name') };
+      account = await submitCredentials(() => api(signIn ? '/auth/login' : '/athletes', body));
       await Preferences.set({ key: storageKey, value: JSON.stringify(account) });
       await loadPlayer();
+      const saved = await Preferences.get({ key: pendingKey });
+      const queued = saved.value && JSON.parse(saved.value);
+      pending = queued?.athleteId === account.id ? queued : null;
       render();
     });
   };
 }
+
+function bindLegacyEmail() {
+  layout(`<form id="bind-email" class="panel"><h1>绑定登录邮箱</h1>
+    <p>绑定后可用邮箱和密码在其他设备登录，训练记录和好友码会跟随账号。</p>
+    ${emailFields({ verify: config.email_verification_required })}
+    <button class="primary">绑定邮箱</button>
+    <button type="button" id="cancel-binding" class="outline">返回</button>
+  </form>`);
+  bind('cancel-binding', render);
+  bindEmailCode();
+  document.querySelector('#bind-email').onsubmit = event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    action(async () => {
+      const profile = await submitCredentials(() => api('/player/email', credentials(form)), bindLegacyEmail);
+      account = { ...account, ...profile };
+      stats = { ...stats, ...profile };
+      await Preferences.set({ key: storageKey, value: JSON.stringify(account) });
+      render();
+      notice('邮箱和密码已绑定。');
+    });
+  };
+}
+
 function training() {
   layout(`<section class="arena-banner" style="--art:url('${warrior}')">
       <p class="kicker">DAILY TRAINING</p><h1>今日修行</h1><p>${stats.today} / ${config.daily_goal} 次 · 按 UTC 统计</p>
@@ -251,6 +329,7 @@ function finish(duration) {
   if (current.exercise.unit === 'seconds') current.score = Math.min(current.score, duration);
   const early = current.exercise.unit === 'reps' && duration < ROUND_SECONDS;
   const round = {
+    athleteId: account.id,
     workout: { id: workoutId(), exerciseId: current.exercise.id, score: current.score, duration, source: 'camera' },
     mode: early ? 'practice' : current.mode,
     message: early && current.mode !== 'practice' ? '未满 60 秒，成绩仅保存为个人训练。' : '',
@@ -397,11 +476,29 @@ function arena() {
 function profile() {
   layout(`<h1>我的武士</h1><section class="panel">
     <p class="kicker">训练档案</p><h2>${escape(stats.name)}</h2>
+    ${stats.email ? `<p>登录邮箱：${escape(stats.email)}${stats.email_verified_at ? ' · 已验证' : ''}</p>` : button('绑定邮箱和密码', 'bind-account-email', 'outline')}
     <label for="my-friend-code">我的好友码</label><input id="my-friend-code" readonly value="${escape(stats.friend_code)}" onclick="this.select()">
     <div class="summary"><strong>Lv.${Math.floor(stats.xp / 100) + 1}</strong><strong>${stats.xp} XP</strong><strong>${stats.sessions} 场</strong></div>
     <progress max="100" value="${stats.xp % 100}" aria-label="升级进度"></progress></section>
     <h2>近期训练</h2><section class="panel">${stats.history.map(item => `<div class="record"><span>${escape(item.name)}
-      <small>${new Date(item.created_at).toLocaleString('zh-CN')}</small></span><strong>${item.score} ${unit(item.unit)}</strong></div>`).join('') || '<p>还没有训练记录。</p>'}</section>`);
+      <small>${new Date(item.created_at).toLocaleString('zh-CN')}</small></span><strong>${item.score} ${unit(item.unit)}</strong></div>`).join('') || '<p>还没有训练记录。</p>'}</section>
+    ${stats.email ? button('退出登录', 'sign-out', 'outline') : ''}`);
+  bind('bind-account-email', bindLegacyEmail);
+  bind('sign-out', () => action(async () => {
+    await api('/player/session', undefined, 'DELETE');
+    await clearAccount();
+    render();
+  }));
+}
+async function clearAccount() {
+  await Preferences.remove({ key: storageKey });
+  account = null;
+  stats = null;
+  challenges = [];
+  pending = null;
+  result = null;
+  tab = 'train';
+  authMode = 'login';
 }
 function render() {
   if (session) return;
@@ -443,9 +540,20 @@ async function init() {
       Preferences.get({ key: storageKey }), Preferences.get({ key: pendingKey }), api('/config'),
     ]);
     account = stored.value ? JSON.parse(stored.value) : null;
-    pending = account && queued.value ? JSON.parse(queued.value) : null;
     config = settings;
-    if (account) await loadPlayer();
+    if (account) {
+      const saved = queued.value && JSON.parse(queued.value);
+      if (saved && (!saved.athleteId || saved.athleteId === account.id)) {
+        pending = { ...saved, athleteId: account.id };
+        if (!saved.athleteId) await Preferences.set({ key: pendingKey, value: JSON.stringify(pending) });
+      }
+      try {
+        await loadPlayer();
+      } catch (error) {
+        if (error.status !== 401) throw error;
+        await clearAccount();
+      }
+    }
     render();
   } catch (error) {
     layout(`<section class="panel"><h1>无法打开训练中心</h1><p>${escape(error.message)}</p>${button('重新连接', 'reconnect')}</section>`);

@@ -42,8 +42,8 @@ function content() {
       return table(['项目','器械','单位','状态','操作'], data.exercises.map(row =>
         [escape(row.name), escape(row.equipment || '无'), measure(row.unit), row.enabled ? '开放' : '停用', toggle(row)]));
     case 'athletes':
-      return table(['昵称','注册时间','状态','操作'], data.athletes.map(row =>
-        [escape(row.name), date(row.created_at), row.enabled ? '正常' : '停用', toggle(row)]));
+      return table(['用户名','邮箱','注册时间','状态','操作'], data.athletes.map(row =>
+        [escape(row.username?.startsWith('~') ? row.username : row.name), row.email ? escape(row.email) + (row.email_verified_at ? ' · 已验证' : ' · 未验证') : '未绑定', date(row.created_at), row.enabled ? '正常' : '停用', toggle(row)]));
     case 'workouts':
       return table(['用户','运动','成绩','来源','记录时间'], data.workouts.map(row =>
         [escape(row.athlete), escape(row.exercise), row.score + ' ' + measure(row.unit), row.source === 'camera' ? '摄像头识别' : '手动记录', date(row.created_at)]));
@@ -56,6 +56,9 @@ function content() {
       return `<form id="settings" class="panel form-panel"><h2>每日训练与公告</h2>
         <label for="goal">每日目标（次数，UTC）</label><input id="goal" type="number" min="1" max="1000" value="${data.settings.daily_goal}" required>
         <label for="announcement">客户端首页公告</label><textarea id="announcement" rows="4" maxlength="300">${escape(data.settings.announcement)}</textarea>
+        <h2>邮箱验证</h2>
+        <label class="settings-checkbox"><input type="checkbox" id="email-verification" ${data.settings.email_verification_required ? 'checked' : ''} ${!data.settings.email_delivery_configured && !data.settings.email_verification_required ? 'disabled' : ''}> 注册和绑定邮箱时要求验证码</label>
+        <p>${data.settings.email_delivery_configured ? '邮件服务已配置。' : '请先配置 RESEND_API_KEY 和 EMAIL_FROM。'} 默认关闭。</p>
         <button class="primary">保存设置</button></form>`;
   }
 }
@@ -87,7 +90,7 @@ function render() {
     run(async () => {
       const dailyGoal = root.querySelector('#goal').valueAsNumber;
       const announcement = root.querySelector('#announcement').value;
-      data.settings = await api('settings', 'PATCH', { dailyGoal, announcement });
+      data.settings = await api('settings', 'PATCH', { dailyGoal, announcement, emailVerificationRequired: root.querySelector('#email-verification').checked });
       render();
       status('设置已保存');
     });

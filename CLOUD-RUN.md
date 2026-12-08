@@ -33,3 +33,9 @@ gcloud run deploy ronin \
 本次交付未在 Google Cloud 项目执行部署。Cloud SQL 实例连接和 Cloud Run 容器需在你的项目中完成验证。
 
 官方参考：[Cloud Run 容器运行约定](https://docs.cloud.google.com/run/docs/container-contract) · [Cloud Run 连接 Cloud SQL PostgreSQL](https://docs.cloud.google.com/sql/docs/postgres/connect-run)
+
+### 可选：邮箱验证码
+
+注册和旧账号绑定邮箱可以要求一次性验证码，默认关闭。若要开启，在 Resend 验证发件域名并创建可发送邮件的 API 密钥，在 Cloud Run 将该密钥通过 Secret Manager 注入为 `RESEND_API_KEY`，同时将已验证域名下的发件地址配置为 `EMAIL_FROM`。新修订启动后进入「运营设置」开启验证。验证码有效期 10 分钟，发送间隔至少 60 秒。后台仅显示邮件服务是否已配置，密钥不会返回到客户端。可用实际收件地址验证投递后再面向用户开启。
+
+[Resend 邮件 API](https://resend.com/features/email-api)

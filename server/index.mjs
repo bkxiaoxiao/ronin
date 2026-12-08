@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import pg from 'pg';
 import { PGlite } from '@electric-sql/pglite';
+import { createAuth } from './auth.mjs';
 
 const production = process.env.NODE_ENV === 'production' || !!process.env.K_SERVICE;
 const adminToken = process.env.ADMIN_TOKEN;
@@ -36,7 +37,23 @@ if (db instanceof pg.Pool) {
 } else await db.exec(schema);
 const rows = async (sql, values = []) => (await db.query(sql, values)).rows;
 const first = async (sql, values) => (await rows(sql, values))[0];
-const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+const fail = (status, message, id) => { throw Object.assign(new Error(message), { status, id }); };
+async function transaction(operation) {
+  const run = client => operation(async (sql, values) => (await client.query(sql, values)).rows[0]);
+  if (!(db instanceof pg.Pool)) return db.transaction(run);
+  const connection = await db.connect();
+  try {
+    await connection.query('BEGIN');
+    const result = await run(connection);
+    await connection.query('COMMIT');
+    return result;
+  } catch (error) {
+    await connection.query('ROLLBACK');
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
 const hash = value => createHash('sha256').update(value).digest('hex');
 const bearer = req => (req.get('authorization') || '').replace(/^Bearer /, '');
 const shortCodePattern = /^[A-Z]{2}[0-9]{6}$/;
@@ -75,6 +92,7 @@ await backfillShortCodes(
   'UPDATE challenges SET share_code=$1 WHERE code=$2 AND share_code IS NULL',
 );
 
+const auth = createAuth({ first, rows, transaction, fail, hash, adminToken, newShortCode });
 const app = express();
 app.disable('x-powered-by');
 app.use('/api', (req, res, next) => {
@@ -96,41 +114,41 @@ app.get('/healthz', async (_req, res) => {
   res.json({ ok: true });
 });
 app.get('/api/config', async (_req, res) => {
-  const settings = await first('SELECT daily_goal, announcement FROM settings WHERE id=1');
+  const settings = await first('SELECT daily_goal, announcement, email_verification_required FROM settings WHERE id=1');
   res.json({ ...settings, exercises: await rows('SELECT * FROM exercises WHERE enabled ORDER BY id') });
 });
-app.post('/api/athletes', async (req, res) => {
-  const name = String(req.body?.name || '').trim();
-  if (name.length < 2 || name.length > 24) fail(400, '昵称需为 2 至 24 个字符');
-  const token = randomBytes(32).toString('hex');
-  const id = randomUUID();
-  const tokenHash = hash(token);
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const athlete = await first(`INSERT INTO athletes(id,name,token_hash,friend_code)
-      VALUES($1,$2,$3,$4) ON CONFLICT(friend_code) DO NOTHING RETURNING friend_code`,
-    [id, name, tokenHash, newShortCode()]);
-    if (athlete) return res.status(201).json({ id, name, token, friend_code: athlete.friend_code });
-  }
-  fail(503, '暂时无法分配好友码，请重试');
-});
+app.post('/api/auth/email-code', auth.sendCode);
+app.post('/api/auth/login', auth.login);
+app.post('/api/athletes', auth.register);
 
 app.use('/api/player', async (req, _res, next) => {
   const token = bearer(req);
   if (!/^[a-f0-9]{64}$/.test(token)) fail(401, '请先创建账户');
-  const athlete = await first('SELECT id,name,enabled,friend_code FROM athletes WHERE token_hash=$1', [hash(token)]);
+  const athlete = await first(`SELECT a.id,a.name,a.username,a.email,a.email_verified_at,a.enabled,a.friend_code
+    FROM athletes a WHERE a.token_hash=$1 OR EXISTS (
+      SELECT 1 FROM athlete_sessions s WHERE s.athlete_id=a.id AND s.token_hash=$1 AND s.expires_at>now()
+    )`, [hash(token)]);
   if (!athlete) fail(401, '账户凭证无效');
   if (!athlete.enabled) fail(403, '该账户已停用');
   req.athlete = athlete;
   next();
 });
+app.post('/api/player/email', auth.bindEmail);
+app.delete('/api/player/session', async (req, res) => {
+  const tokenHash = hash(bearer(req));
+  await rows('DELETE FROM athlete_sessions WHERE token_hash=$1 AND athlete_id=$2', [tokenHash, req.athlete.id]);
+  await rows('UPDATE athletes SET token_hash=$1 WHERE id=$2 AND email IS NOT NULL AND token_hash=$3',
+    [hash(randomBytes(32).toString('hex')), req.athlete.id, tokenHash]);
+  res.json({ ok: true });
+});
 app.get('/api/player/me', async (req, res) => {
-  const { id, name, friend_code } = req.athlete;
+  const { id, name, username, email, email_verified_at, friend_code } = req.athlete;
   const stats = await first(`SELECT coalesce(sum(w.xp),0)::int xp,
     coalesce(sum(w.score) FILTER (WHERE e.unit='reps' AND w.created_at>=date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),0)::int today,
     count(*)::int sessions FROM workouts w JOIN exercises e ON e.id=w.exercise_id WHERE athlete_id=$1`, [id]);
   const history = await rows(`SELECT w.id,w.score,w.duration,w.xp,w.source,w.created_at,e.name,e.unit FROM workouts w
     JOIN exercises e ON e.id=w.exercise_id WHERE w.athlete_id=$1 ORDER BY w.created_at DESC LIMIT 30`, [id]);
-  res.json({ id, name, friend_code, ...stats, history });
+  res.json({ id, name, username, email, email_verified_at, friend_code, ...stats, history });
 });
 
 function integer(value, minimum, maximum) {
@@ -286,14 +304,14 @@ app.use('/api/admin', (req, _res, next) => {
 app.get('/api/admin/dashboard', async (_req, res) => {
   const counts = await first(`SELECT (SELECT count(*)::int FROM athletes) athletes,
     (SELECT count(*)::int FROM workouts) workouts,(SELECT count(*)::int FROM challenges) challenges`);
-  const athletes = await rows('SELECT id,name,enabled,created_at FROM athletes ORDER BY created_at DESC LIMIT 100');
+  const athletes = await rows('SELECT id,name,username,email,email_verified_at,enabled,created_at FROM athletes ORDER BY created_at DESC LIMIT 100');
   const exercises = await rows('SELECT * FROM exercises ORDER BY id');
   const workouts = await rows(`SELECT a.name athlete,e.name exercise,e.unit,w.score,w.source,w.created_at
     FROM workouts w JOIN athletes a ON a.id=w.athlete_id JOIN exercises e ON e.id=w.exercise_id
     ORDER BY w.created_at DESC LIMIT 100`);
   const challenges = await rows(challengeQuery + ' ORDER BY c.created_at DESC LIMIT 100');
-  const settings = await first('SELECT daily_goal,announcement FROM settings WHERE id=1');
-  res.json({ counts, athletes, exercises, workouts, challenges, settings });
+  const settings = await first('SELECT daily_goal,announcement,email_verification_required FROM settings WHERE id=1');
+  res.json({ counts, athletes, exercises, workouts, challenges, settings: { ...settings, email_delivery_configured: auth.emailDeliveryConfigured } });
 });
 for (const [resource, table] of [['athletes','athletes'], ['exercises','exercises']]) {
   app.patch('/api/admin/' + resource + '/:id', async (req, res) => {
@@ -304,9 +322,14 @@ for (const [resource, table] of [['athletes','athletes'], ['exercises','exercise
   });
 }
 app.patch('/api/admin/settings', async (req, res) => {
-  const { dailyGoal, announcement } = req.body || {};
+  const { dailyGoal, announcement, emailVerificationRequired } = req.body || {};
   if (!integer(dailyGoal, 1, 1000) || typeof announcement !== 'string' || announcement.length > 300) fail(400, '目标或公告格式无效');
-  res.json(await first('UPDATE settings SET daily_goal=$1,announcement=$2 WHERE id=1 RETURNING daily_goal,announcement', [dailyGoal, announcement]));
+  if (emailVerificationRequired !== undefined && typeof emailVerificationRequired !== 'boolean') fail(400, '邮箱验证设置无效');
+  if (emailVerificationRequired && !auth.emailDeliveryConfigured) fail(400, '请先配置邮件服务和发件地址');
+  const settings = await first(`UPDATE settings SET daily_goal=$1,announcement=$2,
+    email_verification_required=coalesce($3,email_verification_required) WHERE id=1
+    RETURNING daily_goal,announcement,email_verification_required`, [dailyGoal, announcement, emailVerificationRequired ?? null]);
+  res.json({ ...settings, email_delivery_configured: auth.emailDeliveryConfigured });
 });
 
 app.use('/api', (_req, res) => res.status(404).json({ error: '接口不存在' }));
@@ -314,7 +337,7 @@ app.use('/admin', express.static(path.resolve('admin')));
 app.use(express.static(path.resolve('dist')));
 app.use((error, _req, res, _next) => {
   if (!error.status) console.error(error.code || error.message);
-  res.status(error.status || 500).json({ error: error.status && error.status < 500 ? error.message : '服务暂不可用' });
+  res.status(error.status || 500).json({ error: error.status && error.status < 500 ? error.message : '服务暂不可用', code: error.id });
 });
 const server = app.listen(Number(process.env.PORT || 8080), '0.0.0.0', () => {
   console.log('RONIN listening on', server.address().port);

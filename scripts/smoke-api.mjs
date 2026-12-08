@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
 import { PGlite } from '@electric-sql/pglite';
@@ -20,6 +21,9 @@ await oldDb.exec(`CREATE TABLE athletes (
 await oldDb.query('INSERT INTO athletes(id,name,token_hash) VALUES ($1,$2,$3)', [
   legacyId, 'Legacy', createHash('sha256').update(legacyToken).digest('hex'),
 ]);
+const secondLegacyId = randomUUID();
+await oldDb.query("INSERT INTO athletes(id,name,token_hash) VALUES ($1,'legacy',$2)",
+  [secondLegacyId, createHash('sha256').update('b'.repeat(64)).digest('hex')]);
 const legacyChallenge = 'ABCDEF0123456789';
 const oldSchema = (await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8'))
   .split('ALTER TABLE challenges ADD COLUMN IF NOT EXISTS share_code')[0];
@@ -29,9 +33,21 @@ await oldDb.query(`INSERT INTO workouts(id,athlete_id,exercise_id,score,duration
   VALUES($1,$2,'pullup',8,60,8,'camera')`, [legacyWorkout, legacyId]);
 await oldDb.query('INSERT INTO challenges(code,host_workout) VALUES($1,$2)', [legacyChallenge, legacyWorkout]);
 await oldDb.close();
+const mailbox = new Map();
+const mail = createServer(async (req, res) => {
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  const message = JSON.parse(body);
+  mailbox.set(message.to[0], message.text.match(/\b(\d{6})\b/)[1]);
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ id: 'test-mail' }));
+}).listen(0, '127.0.0.1');
+await once(mail, 'listening');
 const child = spawn(process.execPath, ['server/index.mjs'], {
   env: { ...process.env, PORT: '0', ADMIN_TOKEN: admin, LOCAL_DB: join(dir, 'db'),
-    NODE_ENV: 'test', K_SERVICE: '', DB_HOST: '', DATABASE_URL: '' },
+    NODE_ENV: 'test', K_SERVICE: '', DB_HOST: '', DATABASE_URL: '',
+    RESEND_API_KEY: 'test-key', EMAIL_FROM: 'verify@example.test',
+    TEST_EMAIL_ENDPOINT: 'http://127.0.0.1:' + mail.address().port + '/emails' },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 try {
@@ -54,12 +70,36 @@ try {
     return result;
   }
   assert.equal((await request('/healthz')).ok, true);
-  assert.equal((await request('/api/config')).exercises.length, 6);
+  const config = await request('/api/config');
+  assert.equal(config.exercises.length, 6);
+  assert.equal(config.email_verification_required, false);
   await request('/api/admin/dashboard', { status: 401 });
+  const password = 'strong test password';
+  const register = (name, email, status = 201, code) =>
+    request('/api/athletes', { body: { name, email, password, code }, status });
   const [host, guest, outsider] = await Promise.all(['Host','Guest','Outsider'].map(name =>
-    request('/api/athletes', { body: { name }, status: 201 })));
+    register(name, name.toLowerCase() + '@example.test')));
+  await request('/api/athletes', { body: { name: 'No email' }, status: 400 });
+  assert.equal(host.email_verified_at, null);
+  await register('Another', ' HOST@example.test ', 409);
+  await register('hOsT', 'another@example.test', 409);
+  await register('LEGACY', 'another@example.test', 409);
+  const signIn = await request('/api/auth/login', { body: {email: 'HOST@example.test', password} });
+  assert.equal(signIn.id, host.id);
+  assert.notEqual(signIn.token, host.token);
+  assert.equal((await request('/api/player/me', {token: signIn.token})).id, host.id);
+  await request('/api/player/session', { token: signIn.token, method: 'DELETE' });
+  await request('/api/player/me', { token: signIn.token, status: 401 });
+  await request('/api/auth/login', { body: {email: host.email, password: 'incorrect password'}, status: 401 });
   const legacy = await request('/api/player/me', { token: legacyToken });
   assert.equal(legacy.id, legacyId);
+  const otherLegacy = await request('/api/player/me', { token: 'b'.repeat(64) });
+  assert.notEqual(legacy.username, otherLegacy.username);
+  assert.equal((await request('/api/player/email', {
+    token: legacyToken, body: { email: 'Legacy@EXAMPLE.TEST', password },
+  })).id, legacyId);
+  assert.equal((await request('/api/auth/login', {body:{email:'legacy@example.test',password}})).id, legacyId);
+  assert.equal((await request('/api/player/me', {token:legacyToken})).sessions, 1);
   const codes = [host, guest, outsider, legacy].map(user => user.friend_code);
   for (const code of codes) assert.match(code, /^[A-Z]{2}[0-9]{6}$/);
   assert.equal(new Set(codes).size, codes.length);
@@ -149,14 +189,30 @@ try {
   assert.equal((await request('/api/config')).exercises.some(exercise => exercise.id === 'pullup'), false);
   await request('/api/admin/athletes/' + guest.id, { token: admin, method: 'PATCH', body: { enabled: false } });
   await request('/api/player/me', { token: guest.token, status: 403 });
+  await request('/api/admin/settings', {
+    token: admin, method: 'PATCH', body: { dailyGoal: 90, announcement: '', emailVerificationRequired: true },
+  });
+  assert.equal((await request('/api/config')).email_verification_required, true);
+  const verifiedEmail = 'verify-user@example.test';
+  await register('Verified', verifiedEmail, 400);
+  await request('/api/auth/email-code', { body: { email: verifiedEmail } });
+  const verificationCode = mailbox.get(verifiedEmail);
+  assert.match(verificationCode, /^\d{6}$/);
+  await request('/api/auth/email-code', { body: { email: verifiedEmail }, status: 429 });
+  await register('Verified', verifiedEmail, 400, verificationCode === '123456' ? '123457' : '123456');
+  await register('Host', verifiedEmail, 409, verificationCode);
+  const verified = await register('Verified', verifiedEmail, 201, verificationCode);
+  assert.ok(verified.email_verified_at);
+  await register('Repeated', verifiedEmail, 400, verificationCode);
   const dashboard = await request('/api/admin/dashboard', { token: admin });
-  assert.deepEqual(dashboard.counts, { athletes: 4, workouts: 10, challenges: 3 });
-  console.log('PASS: short friend and challenge codes, legacy lookup and answer, auth, six exercises, retry without duplication, open and targeted PK, leaderboard, nearby opt-in and deletion, admin controls');
+  assert.deepEqual(dashboard.counts, { athletes: 6, workouts: 10, challenges: 3 });
+  console.log('PASS: short friend and challenge codes, legacy lookup and answer, registration/login/email uniqueness and verification, six exercises, retry without duplication, open and targeted PK, leaderboard, nearby opt-in and deletion, admin controls');
 } finally {
   if (child.exitCode === null) {
     const exited = once(child, 'exit');
     child.kill('SIGTERM');
     await Promise.race([exited, setTimeout(3000, undefined, { ref: false })]);
   }
+  await new Promise(resolve => mail.close(resolve));
   await rm(dir, { recursive: true, force: true });
 }

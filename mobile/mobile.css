@@ -85,3 +85,11 @@
 .camera-score #clock { color: #ffdf8a; font-size: 22px; font-variant-numeric: tabular-nums; }
 .camera-score #score { font: 700 50px/1 "Barlow Condensed", sans-serif; }
 .camera-score span { font-size: 12px; }
+
+.email-code-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.arena-app .email-code-row button { margin: 0; }
