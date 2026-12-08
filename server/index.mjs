@@ -155,27 +155,29 @@ function integer(value, minimum, maximum) {
   return Number.isInteger(value) && value >= minimum && value <= maximum;
 }
 app.post('/api/player/workouts', async (req, res) => {
-  const { id, exerciseId, score, duration, source = 'manual' } = req.body || {};
+  const { id, exerciseId, score, duration, source = 'manual', poseTolerance = 0 } = req.body || {};
   if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) ||
       typeof exerciseId !== 'string' || !integer(score, 1, 1000) || !integer(duration, 1, 7200) || !['manual', 'camera'].includes(source)) {
     fail(400, '训练记录格式无效');
   }
+  if (!integer(poseTolerance, -5, 5)) fail(400, '动作容错档位须为 -5 至 5 的整数');
   const previous = await first('SELECT * FROM workouts WHERE id=$1', [id]);
   if (previous) {
     if (previous.athlete_id !== req.athlete.id || previous.exercise_id !== exerciseId ||
-        previous.score !== score || previous.duration !== duration || previous.source !== source) fail(409, '训练记录编号冲突');
+        previous.score !== score || previous.duration !== duration || previous.source !== source || previous.pose_tolerance !== poseTolerance) fail(409, '训练记录编号冲突');
     return res.json(previous);
   }
   const exercise = await first('SELECT * FROM exercises WHERE id=$1 AND enabled', [exerciseId]);
   if (!exercise) fail(400, '该运动目前不可用');
   if (exercise.unit === 'seconds' && score > duration) fail(400, '有效秒数不能超过训练时长');
   const xp = exercise.unit === 'seconds' ? Math.floor(score / 5) : score;
-  const result = await first(`INSERT INTO workouts(id,athlete_id,exercise_id,score,duration,xp,source)
-    VALUES($1,$2,$3,$4,$5,$6,$7)
+  const result = await first(`INSERT INTO workouts(id,athlete_id,exercise_id,score,duration,xp,source,pose_tolerance)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8)
     ON CONFLICT(id) DO UPDATE SET id=excluded.id
     WHERE workouts.athlete_id=excluded.athlete_id AND workouts.exercise_id=excluded.exercise_id
-      AND workouts.score=excluded.score AND workouts.duration=excluded.duration AND workouts.source=excluded.source RETURNING *`,
-  [id, req.athlete.id, exerciseId, score, duration, xp, source]);
+      AND workouts.score=excluded.score AND workouts.duration=excluded.duration AND workouts.source=excluded.source
+      AND workouts.pose_tolerance=excluded.pose_tolerance RETURNING *`,
+  [id, req.athlete.id, exerciseId, score, duration, xp, source, poseTolerance]);
   if (!result) fail(409, '训练记录编号冲突');
   res.status(201).json(result);
 });
@@ -235,7 +237,7 @@ function challengeCodeColumn(code) {
   fail(400, '挑战码应为两位字母和六位数字');
 }
 const challengeQuery = `SELECT c.share_code code,c.expires_at,c.created_at,c.target_id,t.name target,h.exercise_id,e.name exercise,e.unit,
-  a.name host,a.id host_id,h.score host_score,h.source host_source,b.name guest,b.id guest_id,g.score guest_score,g.source guest_source,
+  a.name host,a.id host_id,h.score host_score,h.source host_source,h.pose_tolerance,b.name guest,b.id guest_id,g.score guest_score,g.source guest_source,
   CASE WHEN g.id IS NOT NULL THEN 'finished' WHEN c.expires_at<=now() THEN 'expired' ELSE 'open' END status
   FROM challenges c JOIN workouts h ON h.id=c.host_workout JOIN exercises e ON e.id=h.exercise_id
   JOIN athletes a ON a.id=h.athlete_id LEFT JOIN workouts g ON g.id=c.guest_workout
@@ -285,7 +287,7 @@ app.post('/api/player/challenges/:code/answer', async (req, res) => {
     FROM workouts h, workouts g, exercises e WHERE ${column}=$1 AND h.id=c.host_workout
       AND (c.target_id IS NULL OR c.target_id=$3)
       AND g.id=$2 AND g.athlete_id=$3 AND h.athlete_id<>g.athlete_id
-      AND h.exercise_id=g.exercise_id AND g.duration=h.duration AND g.source='camera' AND g.created_at>=c.created_at
+      AND h.exercise_id=g.exercise_id AND g.duration=h.duration AND g.pose_tolerance=h.pose_tolerance AND g.source='camera' AND g.created_at>=c.created_at
       AND e.id=g.exercise_id AND e.enabled
       AND NOT EXISTS (SELECT 1 FROM challenges other WHERE other.guest_workout=g.id AND other.code<>c.code)
       AND (c.guest_workout=g.id OR
@@ -313,14 +315,23 @@ app.get('/api/admin/dashboard', async (_req, res) => {
   const settings = await first('SELECT daily_goal,announcement,email_verification_required FROM settings WHERE id=1');
   res.json({ counts, athletes, exercises, workouts, challenges, settings: { ...settings, email_delivery_configured: auth.emailDeliveryConfigured } });
 });
-for (const [resource, table] of [['athletes','athletes'], ['exercises','exercises']]) {
-  app.patch('/api/admin/' + resource + '/:id', async (req, res) => {
-    if (typeof req.body?.enabled !== 'boolean') fail(400, '状态无效');
-    const result = await first(`UPDATE ${table} SET enabled=$1 WHERE id=$2 RETURNING id,enabled`, [req.body.enabled, req.params.id]);
-    if (!result) fail(404, '记录不存在');
-    res.json(result);
-  });
-}
+app.patch('/api/admin/athletes/:id', async (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') fail(400, '状态无效');
+  const result = await first('UPDATE athletes SET enabled=$1 WHERE id=$2 RETURNING id,enabled', [req.body.enabled, req.params.id]);
+  if (!result) fail(404, '记录不存在');
+  res.json(result);
+});
+app.patch('/api/admin/exercises/:id', async (req, res) => {
+  const { enabled, poseTolerance } = req.body || {};
+  if ((enabled === undefined && poseTolerance === undefined) ||
+      (enabled !== undefined && typeof enabled !== 'boolean')) fail(400, '运动项目设置无效');
+  if (poseTolerance !== undefined && !integer(poseTolerance, -5, 5)) fail(400, '动作容错档位须为 -5 至 5 的整数');
+  const updated = await first(`UPDATE exercises SET enabled=coalesce($1,enabled),
+    pose_tolerance=coalesce($2,pose_tolerance) WHERE id=$3 RETURNING id,enabled,pose_tolerance`,
+  [enabled ?? null, poseTolerance ?? null, req.params.id]);
+  if (!updated) fail(404, '记录不存在');
+  res.json(updated);
+});
 app.patch('/api/admin/settings', async (req, res) => {
   const { dailyGoal, announcement, emailVerificationRequired } = req.body || {};
   if (!integer(dailyGoal, 1, 1000) || typeof announcement !== 'string' || announcement.length > 300) fail(400, '目标或公告格式无效');

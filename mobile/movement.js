@@ -22,7 +22,7 @@ export const cameraTips = {
   plank: '从侧面拍摄。肩、髋、踝接近直线，肘或手位于肩下。保持稳定后开始计时。',
 };
 
-function evaluate(id, points, aspect) {
+function evaluate(id, points, aspect, angleMargin, distanceMargin) {
   if (!points) return 'lost';
   const pts = points.map(p => ({ ...p, nx: p.x, x: p.x * aspect }));
   const requirements = {
@@ -37,8 +37,8 @@ function evaluate(id, points, aspect) {
     if (![head, ls, rs, lw, rw, lh, rh, la, ra].every(observable)) return 'lost';
     const shoulders = gap(ls, rs);
     if (shoulders < 0.08 || (lh.y + rh.y) / 2 <= (ls.y + rs.y) / 2 || (la.y + ra.y) / 2 <= (lh.y + rh.y) / 2) return 'invalid';
-    if (lw.y < head.y && rw.y < head.y && gap(la, ra) > shoulders * 1.45) return 'away';
-    if (lw.y > ls.y && rw.y > rs.y && gap(la, ra) < shoulders * 0.9) return 'home';
+    if (Math.max(lw.y, rw.y) < head.y + shoulders * distanceMargin && gap(la, ra) > shoulders * (1.45 - distanceMargin)) return 'away';
+    if (lw.y > ls.y - shoulders * distanceMargin && rw.y > rs.y - shoulders * distanceMargin && gap(la, ra) < shoulders * (0.9 + distanceMargin)) return 'home';
     return 'between';
   }
   const required = requirements[id];
@@ -51,35 +51,39 @@ function evaluate(id, points, aspect) {
   );
   const torso = gap(shoulder, hip);
   if (torso < 0.09) return 'invalid';
-  const horizontal = Math.abs(shoulder.y - hip.y) < torso * 0.45;
-  const aligned = angle(shoulder, hip, ankle) >= 155 && (!knee || angle(hip, knee, ankle) >= 155);
+  const horizontal = Math.abs(shoulder.y - hip.y) < torso * (0.45 + distanceMargin);
+  const aligned = angle(shoulder, hip, ankle) >= 155 - angleMargin && (!knee || angle(hip, knee, ankle) >= 155 - angleMargin);
   if (id === 'plank' || id === 'pushup') {
     const elbowAngle = angle(shoulder, elbow, wrist);
-    const straightSupport = elbowAngle >= 150 && wrist.y > shoulder.y && Math.abs(wrist.x - shoulder.x) <= torso * 0.75;
-    const forearmSupport = elbowAngle >= 65 && elbowAngle <= 120 && elbow.y > shoulder.y &&
-      Math.abs(elbow.x - shoulder.x) <= torso * 0.5 && Math.abs(wrist.y - elbow.y) <= torso * 0.25;
+    const straightSupport = elbowAngle >= 150 - angleMargin && wrist.y > shoulder.y && Math.abs(wrist.x - shoulder.x) <= torso * (0.75 + distanceMargin);
+    const forearmSupport = elbowAngle >= 65 - angleMargin && elbowAngle <= 120 + angleMargin && elbow.y > shoulder.y &&
+      Math.abs(elbow.x - shoulder.x) <= torso * (0.5 + distanceMargin) && Math.abs(wrist.y - elbow.y) <= torso * (0.25 + distanceMargin);
     if (id === 'plank') return horizontal && aligned && (straightSupport || forearmSupport) ? 'hold' : 'invalid';
     if (!horizontal || !aligned || wrist.y < shoulder.y) return 'invalid';
     if (straightSupport) return 'home';
-    return elbowAngle <= 105 ? 'away' : 'between';
+    return elbowAngle <= 105 + angleMargin ? 'away' : 'between';
   }
   if (id === 'squat') {
     const kneeAngle = angle(hip, knee, ankle);
-    if (angle(shoulder, hip, knee) > 150 && kneeAngle >= 155 && hip.y > shoulder.y && ankle.y > knee.y) return 'home';
-    return kneeAngle <= 110 && Math.abs(hip.y - knee.y) <= torso * 0.5 && ankle.y > knee.y ? 'away' : 'between';
+    if (angle(shoulder, hip, knee) > 150 - angleMargin && kneeAngle >= 155 - angleMargin && hip.y > shoulder.y && ankle.y > knee.y) return 'home';
+    return kneeAngle <= 110 + angleMargin && Math.abs(hip.y - knee.y) <= torso * (0.5 + distanceMargin) && ankle.y > knee.y ? 'away' : 'between';
   }
   if (id === 'situp') {
-    if (horizontal && angle(shoulder, hip, knee) >= 120) return 'home';
-    return hip.y - shoulder.y > torso * 0.55 && angle(shoulder, hip, knee) <= 95 ? 'away' : 'between';
+    if (horizontal && angle(shoulder, hip, knee) >= 120 - angleMargin) return 'home';
+    return hip.y - shoulder.y > torso * (0.55 - distanceMargin) && angle(shoulder, hip, knee) <= 95 + angleMargin ? 'away' : 'between';
   }
   if (hip.y <= shoulder.y || ankle.y <= hip.y || wrist.y >= elbow.y) return 'invalid';
   const elbowAngle = angle(shoulder, elbow, wrist);
-  if (elbowAngle >= 150 && wrist.y < ear.y) return 'home';
+  if (elbowAngle >= 150 - angleMargin && wrist.y < ear.y) return 'home';
   const approximateChin = ear.y + torso * 0.15;
-  return elbowAngle <= 95 && approximateChin <= wrist.y + torso * 0.05 ? 'away' : 'between';
+  return elbowAngle <= 95 + angleMargin && approximateChin <= wrist.y + torso * (0.05 + distanceMargin) ? 'away' : 'between';
 }
 
-export function createMovementCounter(exercise) {
+export function createMovementCounter(exercise, toleranceLevel = 0) {
+  const level = Number.isInteger(toleranceLevel) ? Math.max(-5, Math.min(5, toleranceLevel)) : 0;
+  // Geometry can vary. Visibility, motion completeness, and timing rules stay fixed.
+  const angleMargin = level * 2;
+  const distanceMargin = level * 0.02;
   let phase = 'waiting';
   let pose;
   let since = 0;
@@ -90,7 +94,7 @@ export function createMovementCounter(exercise) {
   let armed = false;
   return {
     update(points, timestamp, aspect = 1, active = true) {
-      const observed = evaluate(exercise, points, aspect);
+      const observed = evaluate(exercise, points, aspect, angleMargin, distanceMargin);
       const delta = previous == null ? 0 : timestamp - previous;
       if (delta > 300 || delta < 0) {
         phase = 'waiting';

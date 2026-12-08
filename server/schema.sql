@@ -76,3 +76,5 @@ CREATE TABLE IF NOT EXISTS auth_limits (
   PRIMARY KEY (key, window_start)
 );
 CREATE INDEX IF NOT EXISTS auth_limits_window ON auth_limits(window_start);
+ALTER TABLE exercises ADD COLUMN IF NOT EXISTS pose_tolerance smallint NOT NULL DEFAULT 0 CHECK (pose_tolerance BETWEEN -5 AND 5);
+ALTER TABLE workouts ADD COLUMN IF NOT EXISTS pose_tolerance smallint NOT NULL DEFAULT 0 CHECK (pose_tolerance BETWEEN -5 AND 5);

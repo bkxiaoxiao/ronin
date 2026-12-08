@@ -3,3 +3,6 @@
 
 .settings-checkbox { display: flex; align-items: center; gap: 10px; }
 .settings-checkbox input { width: auto; }
+
+.tolerance-form { display: flex; gap: 6px; align-items: center; }
+.tolerance-form input { width: 66px; }

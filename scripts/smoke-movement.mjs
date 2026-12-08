@@ -63,3 +63,20 @@ for (const [exercise, [home, away]] of Object.entries(examples)) {
   assert.equal(feed(detector, home, 350).score, 1, exercise);
 }
 console.log('PASS: five full rep cycles, no duplicates or lost-tracking reps, plank posture gating and pause/resume');
+
+const borderlineJack = pose({
+  0: [.50,.24], 11: [.40,.33], 12: [.60,.33], 15: [.23,.25], 16: [.77,.25],
+  23: [.44,.55], 24: [.56,.55], 27: [.28,.85], 28: [.72,.85],
+});
+for (const level of [-5, 0, 5]) {
+  const jack = createMovementCounter('jumpingjack', level);
+  feed(jack, examples.jumpingjack[0], 350);
+  feed(jack, borderlineJack, 350);
+  assert.equal(feed(jack, examples.jumpingjack[0], 350).score, level === 5 ? 1 : 0);
+
+  const hold = createMovementCounter('plank', level);
+  const shoulderOffset = side([.25,.50], [.39,.64], [.45,.70], [.50,.52], [.65,.535], [.79,.55]);
+  assert.equal(feed(hold, shoulderOffset, 1750).score, level === 5 ? 1 : 0);
+  assert.equal(feed(hold, undefined, 1400).pose, 'lost');
+}
+console.log('PASS: tolerance changes borderline classification without weakening landmark loss gating');

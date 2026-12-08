@@ -219,14 +219,19 @@ function prepare(exercise, mode = 'practice', challenge, target) {
 async function beginCamera(setup) {
   const current = {
     ...setup, score: 0, startedAt: null,
-    abort: new AbortController(), counter: createMovementCounter(setup.exercise.id),
+    abort: new AbortController(),
   };
   session = current;
   showSession();
   timer = setInterval(tick, 125);
   try {
-    const { openPoseCamera } = await import('./camera.js');
+    const [{ openPoseCamera }, latest] = await Promise.all([import('./camera.js'), api('/config')]);
     if (session !== current) return;
+    config = latest;
+    const exercise = latest.exercises.find(item => item.id === current.exercise.id);
+    if (!exercise) throw new Error('该运动目前不可用');
+    current.poseTolerance = setup.mode === 'guest' ? (setup.challenge.pose_tolerance ?? 0) : (exercise.pose_tolerance ?? 0);
+    const counter = createMovementCounter(exercise.id, current.poseTolerance);
     const video = document.querySelector('#training-camera');
     const skeleton = createSkeletonOverlay(document.querySelector('#training-skeleton'), video);
     await openPoseCamera({
@@ -236,7 +241,7 @@ async function beginCamera(setup) {
         if (session !== current) return;
         if (tick()) return;
         skeleton.draw(points);
-        const detected = current.counter.update(points, now, aspect, current.startedAt !== null);
+        const detected = counter.update(points, now, aspect, current.startedAt !== null);
         if (detected.ready && current.startedAt === null) current.startedAt = now;
         current.score = Math.min(1000, detected.score);
         document.querySelector('#score').textContent = current.score;
@@ -330,7 +335,7 @@ function finish(duration) {
   const early = current.exercise.unit === 'reps' && duration < ROUND_SECONDS;
   const round = {
     athleteId: account.id,
-    workout: { id: workoutId(), exerciseId: current.exercise.id, score: current.score, duration, source: 'camera' },
+    workout: { id: workoutId(), exerciseId: current.exercise.id, score: current.score, duration, source: 'camera', poseTolerance: current.poseTolerance },
     mode: early ? 'practice' : current.mode,
     message: early && current.mode !== 'practice' ? '未满 60 秒，成绩仅保存为个人训练。' : '',
     challenge: current.challenge?.code,

@@ -72,6 +72,14 @@ try {
   assert.equal((await request('/healthz')).ok, true);
   const config = await request('/api/config');
   assert.equal(config.exercises.length, 6);
+  assert.ok(config.exercises.every(exercise => exercise.pose_tolerance === 0));
+  const changeTolerance = (poseTolerance, token = admin, status = 200) =>
+    request('/api/admin/exercises/squat', { token, status, method: 'PATCH', body: { poseTolerance } });
+  await changeTolerance(2, 'bad-token', 401);
+  for (const invalid of [-6, 6, 1.5, '2', null]) await changeTolerance(invalid, admin, 400);
+  assert.equal((await changeTolerance(4)).pose_tolerance, 4);
+  assert.deepEqual((await request('/api/config')).exercises.map(ex => [ex.id, ex.pose_tolerance]),
+    config.exercises.map(ex => [ex.id, ex.id === 'squat' ? 4 : 0]));
   assert.equal(config.email_verification_required, false);
   await request('/api/admin/dashboard', { status: 401 });
   const password = 'strong test password';
@@ -104,8 +112,8 @@ try {
   for (const code of codes) assert.match(code, /^[A-Z]{2}[0-9]{6}$/);
   assert.equal(new Set(codes).size, codes.length);
   assert.equal((await request('/api/player/me', { token: guest.token })).friend_code, guest.friend_code);
-  const submit = (user, exerciseId, score, duration = 60) => request('/api/player/workouts', {
-    token: user.token, body: { id: randomUUID(), exerciseId, score, duration, source: 'camera' }, status: 201,
+  const submit = (user, exerciseId, score, duration = 60, poseTolerance = 0) => request('/api/player/workouts', {
+    token: user.token, body: { id: randomUUID(), exerciseId, score, duration, source: 'camera', poseTolerance }, status: 201,
   });
   const hostWorkout = await submit(host, 'pullup', 10);
   await request('/api/player/workouts', { token: host.token, body: {
@@ -151,11 +159,18 @@ try {
   assert.deepEqual(nearby.entries, [{ id: guest.id, name: 'Guest', distance: '约 3 公里内' }]);
   await request('/api/player/nearby', { token: guest.token, method: 'DELETE' });
   assert.deepEqual((await request('/api/player/nearby', { token: host.token })).entries, []);
-  const targetWorkout = await submit(host, 'squat', 15);
+  const targetWorkout = await submit(host, 'squat', 15, 60, 4);
   const direct = await request('/api/player/challenges', { token: host.token, body: {
     workoutId: targetWorkout.id, targetId: guest.id,
   }, status: 201 });
   assert.equal(direct.target, 'Guest');
+  assert.equal(direct.pose_tolerance, 4);
+  assert.equal((await changeTolerance(-2)).pose_tolerance, -2);
+  assert.equal((await request('/api/player/challenges/' + direct.code, { token: guest.token })).pose_tolerance, 4);
+  const wrongTolerance = await submit(guest, 'squat', 18, 60, -2);
+  await request('/api/player/challenges/' + direct.code + '/answer', {
+    token: guest.token, body: { workoutId: wrongTolerance.id }, status: 409,
+  });
   await request('/api/player/challenges/' + direct.code, { token: outsider.token, status: 404 });
   const inbox = await request('/api/player/challenges', { token: guest.token });
   assert.ok(inbox.some(row => row.code === direct.code && row.target_id === guest.id));
@@ -163,7 +178,7 @@ try {
   await request('/api/player/challenges/' + direct.code + '/answer', {
     token: outsider.token, body: { workoutId: outsideScore.id }, status: 409,
   });
-  const directScore = await submit(guest, 'squat', 18);
+  const directScore = await submit(guest, 'squat', 18, 60, 4);
   const directResult = await request('/api/player/challenges/' + direct.code + '/answer', {
     token: guest.token, body: { workoutId: directScore.id },
   });
@@ -205,8 +220,8 @@ try {
   assert.ok(verified.email_verified_at);
   await register('Repeated', verifiedEmail, 400, verificationCode);
   const dashboard = await request('/api/admin/dashboard', { token: admin });
-  assert.deepEqual(dashboard.counts, { athletes: 6, workouts: 10, challenges: 3 });
-  console.log('PASS: short friend and challenge codes, legacy lookup and answer, registration/login/email uniqueness and verification, six exercises, retry without duplication, open and targeted PK, leaderboard, nearby opt-in and deletion, admin controls');
+  assert.deepEqual(dashboard.counts, { athletes: 6, workouts: 11, challenges: 3 });
+  console.log('PASS: short friend and challenge codes, legacy lookup and answer, registration/login/email uniqueness and verification, six exercises, retry without duplication, open and targeted PK, leaderboard, nearby opt-in and deletion, per-movement tolerance and pinned PK rules, admin controls');
 } finally {
   if (child.exitCode === null) {
     const exited = once(child, 'exit');

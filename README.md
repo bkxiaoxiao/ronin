@@ -52,3 +52,6 @@ VITE_API_BASE_URL=https://YOUR-RUN-SERVICE.run.app npm run mobile:sync
 ## 早期 UI 原型
 
 原型不依赖服务端，打开 site/public/index.html 即可。Stitch 项目与设计记录位于 .stitch/。
+
+
+后台「运动项目」可单独调整各动作的识别容错档位。-5 最严格，0 沿用标准规则，+5 最宽松。每档影响使用该档位的关节角度阈值 2° 或相对距离阈值 0.02（参考长度的 2%），关键点可见性、完整动作和计时规则仍需满足。每轮开始时读取并固定档位。好友 PK 应战沿用发起方该轮的档位。

@@ -36,11 +36,19 @@ function table(headers, rows) {
   }</tbody></table></div>`;
 }
 const toggle = row => `<button data-id="${row.id}" data-enabled="${!row.enabled}">${row.enabled ? '停用' : '启用'}</button>`;
+function toleranceControl(row) {
+  const id = escape(row.id);
+  return `<form class="tolerance-form" data-tolerance="${id}">
+    <input aria-label="${escape(row.name)}容错档位" type="number" inputmode="numeric" min="-5" max="5" step="1" required value="${row.pose_tolerance ?? 0}">
+    <button type="submit">保存</button>
+  </form>`;
+}
 function content() {
   switch (tab) {
     case 'exercises':
-      return table(['项目','器械','单位','状态','操作'], data.exercises.map(row =>
-        [escape(row.name), escape(row.equipment || '无'), measure(row.unit), row.enabled ? '开放' : '停用', toggle(row)]));
+      return `<p>动作容错档位可在 −5 到 +5 之间调整。0 为标准，负数更严格，正数更宽松。每档调整 2° 或参考距离的 2%，新训练开始时生效。</p>${
+        table(['项目','器械','单位','状态','动作容错档位','操作'], data.exercises.map(row =>
+          [escape(row.name), escape(row.equipment || '无'), measure(row.unit), row.enabled ? '开放' : '停用', toleranceControl(row), toggle(row)]))}`;
     case 'athletes':
       return table(['用户名','邮箱','注册时间','状态','操作'], data.athletes.map(row =>
         [escape(row.username?.startsWith('~') ? row.username : row.name), row.email ? escape(row.email) + (row.email_verified_at ? ' · 已验证' : ' · 未验证') : '未绑定', date(row.created_at), row.enabled ? '正常' : '停用', toggle(row)]));
@@ -85,6 +93,18 @@ function render() {
     render();
     status('状态已更新');
   }));
+  root.querySelectorAll('form[data-tolerance]').forEach(form => form.onsubmit = event => {
+    event.preventDefault();
+    run(async () => {
+      const input = form.querySelector('input');
+      const { pose_tolerance } = await api('exercises/' + encodeURIComponent(form.dataset.tolerance), 'PATCH', {
+        poseTolerance: input.valueAsNumber,
+      });
+      data.exercises.find(item => item.id === form.dataset.tolerance).pose_tolerance = pose_tolerance;
+      input.value = pose_tolerance;
+      status('动作容错档位已保存');
+    });
+  });
   root.querySelector('#settings')?.addEventListener('submit', event => {
     event.preventDefault();
     run(async () => {
