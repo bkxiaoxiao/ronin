@@ -1,0 +1,16 @@
+scripts:
+  setup: ./scripts/orca-vm/setup.sh
+
+environmentRecipes:
+  - id: ronin-dev
+    name: RONIN on Google Compute Engine
+    create: ./scripts/orca-vm/gce-lifecycle.sh create
+    suspend: ./scripts/orca-vm/gce-lifecycle.sh suspend
+    resume: ./scripts/orca-vm/gce-lifecycle.sh resume
+    destroy: ./scripts/orca-vm/gce-lifecycle.sh destroy
+    timeoutSeconds:
+      create: 900
+      suspend: 180
+      resume: 300
+      destroy: 180
+    passEnv: [GH_TOKEN, GITHUB_TOKEN, SSH_AUTH_SOCK, CLOUDSDK_CONFIG, RONIN_ORCA_VERIFY_REF]
