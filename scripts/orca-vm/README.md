@@ -13,6 +13,17 @@ Use an IPv4 VPC and a subnet in the selected zone's region. The recipe uses an e
 | `ronin-orca-allow-iap-ssh` | 900 | Allow TCP 22 | `35.235.240.0/20` |
 | `ronin-orca-deny-ingress` | 901 | Deny all | `0.0.0.0/0` |
 
+With approval to add the rules, run the following commands in the selected project and network.
+
+```sh
+gcloud compute firewall-rules create ronin-orca-allow-iap-ssh \
+  --project="$GCE_PROJECT" --network="$GCE_NETWORK" --direction=INGRESS --priority=900 \
+  --action=ALLOW --rules=tcp:22 --source-ranges=35.235.240.0/20 --target-tags=ronin-orca
+gcloud compute firewall-rules create ronin-orca-deny-ingress \
+  --project="$GCE_PROJECT" --network="$GCE_NETWORK" --direction=INGRESS --priority=901 \
+  --action=DENY --rules=all --source-ranges=0.0.0.0/0 --target-tags=ronin-orca
+```
+
 Configure the project, zone, machine type, disk size in GiB, network, and absolute key path. Substitute the values assigned to your environment.
 
 ```sh

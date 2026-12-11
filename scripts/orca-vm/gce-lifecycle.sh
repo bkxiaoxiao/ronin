@@ -86,10 +86,13 @@ start_server() {
 }
 
 cleanup_failed_create() {
-  local result=$? name=$1
+  local result=$? name=$1 attempt=$2 info
   trap - EXIT
-  stop_tunnel "$name" || true
-  if ! gce_delete_vm "$name"; then
+  if info=$(gce_vm_info "$name") && jq -e --arg attempt "$attempt" \
+    '.labels["create-attempt"] == $attempt' <<< "$info" >/dev/null; then
+    stop_tunnel "$name" || true
+  fi
+  if ! gce_delete_vm "$name" "$attempt"; then
     printf 'VM cleanup failed for %s. Run recipe destroy again.\n' "$name" >&2
   fi
   exit "$result"
@@ -105,7 +108,7 @@ cleanup_failed_resume() {
 }
 
 create_workspace() {
-  local name image existing duration=''
+  local name image existing attempt duration=''
   image=$(gce_state_get snapshotId)
   [[ -n "$image" && -n $(gce_state_get authSourceSnapshotId) ]] ||
     gce_error 'Build the base image and authenticate Codex first. See scripts/orca-vm/README.md.'
@@ -115,8 +118,9 @@ create_workspace() {
   if [[ -n ${RONIN_ORCA_VERIFY_REF:-} ]]; then
     duration=2h
   fi
-  trap "cleanup_failed_create $name" EXIT
-  gce_create_vm "$name" "$image" "$gce_project" "$duration"
+  attempt=$(python3 -c 'import secrets; print(secrets.token_hex(8))')
+  trap "cleanup_failed_create $name $attempt" EXIT
+  gce_create_vm "$name" "$image" "$gce_project" "$duration" "$attempt"
   start_server "$name" create
   trap - EXIT
 }

@@ -79,12 +79,18 @@ gce_require_firewall() {
 }
 
 gce_vm_info() {
-  local name=$1 result
-  if result=$(gce_cloud instances describe "$name" --zone="$gce_zone" --format=json 2>&1); then
+  local name=$1 result diagnostics
+  diagnostics=$(mktemp)
+  if result=$(gce_cloud instances describe "$name" --zone="$gce_zone" --format=json 2> "$diagnostics"); then
+    cat -- "$diagnostics" >&2
+    unlink "$diagnostics"
     printf '%s\n' "$result"
-  elif [[ "$result" == *"/instances/$name' was not found"* ]]; then
-    return 0
   else
+    result=$(cat -- "$diagnostics")
+    unlink "$diagnostics"
+    if [[ "$result" == *"/instances/$name' was not found"* ]]; then
+      return 0
+    fi
     printf '%s\n' "$result" >&2
     return 1
   fi
@@ -95,7 +101,8 @@ gce_vm_owned() {
 }
 
 gce_create_vm() {
-  local name=$1 image=$2 image_project=$3 duration=${4:-} public_key existing
+  local name=$1 image=$2 image_project=$3 duration=${4:-} attempt=${5:-} public_key existing
+  local labels=managed-by=ronin-orca
   local source=() limit=()
   [[ "$name" =~ ^ronin-orca-(vm|base|auth)-[a-z0-9-]+$ ]] || gce_error "Unexpected VM name: $name"
   gce_require_firewall
@@ -111,9 +118,12 @@ gce_create_vm() {
   if [[ -n "$duration" ]]; then
     limit=(--max-run-duration="$duration" --instance-termination-action=DELETE)
   fi
+  if [[ -n "$attempt" ]]; then
+    labels+=",create-attempt=$attempt"
+  fi
   gce_cloud instances create "$name" --zone="$gce_zone" --machine-type="$gce_machine" \
     --network="$gce_network" --stack-type=IPV4_ONLY --tags=ronin-orca \
-    --labels=managed-by=ronin-orca --image-project="$image_project" "${source[@]}" \
+    --labels="$labels" --image-project="$image_project" "${source[@]}" \
     --boot-disk-size="${gce_disk_gb}GB" --boot-disk-type=pd-balanced --boot-disk-auto-delete \
     --no-service-account --no-scopes \
     --metadata="block-project-ssh-keys=TRUE,enable-oslogin=FALSE,enable-guest-attributes=TRUE,ssh-keys=orca:$public_key" \
@@ -121,11 +131,14 @@ gce_create_vm() {
 }
 
 gce_delete_vm() {
-  local name=$1 info
+  local name=$1 attempt=${2:-} info
   [[ "$name" =~ ^ronin-orca-(vm|base|auth)-[a-z0-9-]+$ ]] || gce_error "Unexpected VM name: $name"
   info=$(gce_vm_info "$name") || return
   [[ -n "$info" ]] || return 0
   gce_vm_owned "$info" || gce_error "Refusing to delete a VM without the workspace label: $name"
+  if [[ -n "$attempt" ]] && ! jq -e --arg attempt "$attempt" '.labels["create-attempt"] == $attempt' <<< "$info" >/dev/null; then
+    return 0
+  fi
   gce_cloud instances delete "$name" --zone="$gce_zone" >&2
 }
 

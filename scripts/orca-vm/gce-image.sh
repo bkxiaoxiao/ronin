@@ -113,6 +113,7 @@ finish_auth() {
   base=$(gce_state_get authVmSourceImage)
   [[ -n $base ]] || gce_error 'The recorded authentication VM has no base image. Run auth-cancel and auth-start.'
 
+  gce_wait_ssh "$vm" >&2
   if ! gce_ssh "$vm" 'codex login status' >&2; then
     gce_error 'Codex sign-in could not be verified. The authentication VM is available for a retry until it expires.'
   fi
@@ -150,6 +151,7 @@ case "$1" in
   auth-start) start_auth ;;
   login)
     vm=$(auth_vm)
+    gce_wait_ssh "$vm" >&2
     gce_ssh "$vm" -t 'codex login --device-auth'
     ;;
   auth-finish) finish_auth ;;
